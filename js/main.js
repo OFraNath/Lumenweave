@@ -242,7 +242,8 @@ class Game {
         this._updateActCards();
       }
 
-      this.player.update(dt, this.input, this.camDir.yaw);
+      // freeze walking while a cinematic camera hold is framing the beat
+      this.player.update(dt, this.input, this.camDir.yaw, this.camDir.holdTime > 0);
 
       // companion behavior
       if (events.aiming && this.weaver.activeSpan) {

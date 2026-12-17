@@ -159,14 +159,19 @@ export class Player {
     return ((x - ax) * dx + (z - az) * dz) / len2;
   }
 
-  update(dt, input, camYaw) {
+  update(dt, input, camYaw, frozen = false) {
     // ---- desired velocity, camera-relative ----
+    // frozen: during cinematic camera holds the view swings away from the
+    // movement basis, so walk input is ignored — otherwise the wanderer
+    // steers blind and can run off a ledge mid-cinematic.
     const sin = Math.sin(camYaw), cos = Math.cos(camYaw);
     // forward = -Z rotated by camYaw
     const fx = -sin, fz = -cos;
     const rx = cos, rz = -sin;
-    const wishX = fx * input.move.y + rx * input.move.x;
-    const wishZ = fz * input.move.y + rz * input.move.x;
+    const moveY = frozen ? 0 : input.move.y;
+    const moveX = frozen ? 0 : input.move.x;
+    const wishX = fx * moveY + rx * moveX;
+    const wishZ = fz * moveY + rz * moveX;
     const wishLen = Math.hypot(wishX, wishZ);
 
     const target = TUNING.walkSpeed;
