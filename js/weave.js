@@ -231,7 +231,9 @@ export class Weaver {
   /** Beam direction from player facing + aim offset. */
   beamDirection(player, aim, out = new THREE.Vector3()) {
     const yaw = player.facing + aim.x * 0.9;
-    const pitch = THREE.MathUtils.clamp(aim.y * 0.55, -0.6, 0.75);
+    // Wide pitch range: the climb spans put nodes up to ~43° above the lantern,
+    // so the beam must be able to point that high or it looks (and aims) unreachable.
+    const pitch = THREE.MathUtils.clamp(aim.y * 1.35, -0.6, 0.75);
     out.set(
       Math.sin(yaw) * Math.cos(pitch),
       Math.sin(pitch),
