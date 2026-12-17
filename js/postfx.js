@@ -6,6 +6,7 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { FXAAShader } from 'three/addons/shaders/FXAAShader.js';
 
 const VignetteShader = {
   uniforms: {
@@ -41,8 +42,11 @@ const VignetteShader = {
 export class PostFX {
   constructor(renderer, scene, camera) {
     const size = renderer.getSize(new THREE.Vector2());
+    // NOTE: no MSAA here on purpose. Multisampled HalfFloat targets can resolve
+    // incorrectly on some drivers (ANGLE/SwiftShader), smearing a black box over
+    // the screen when additive transparent geometry (the weave beam) is drawn.
+    // Antialiasing is done by the FXAA pass instead (after tone mapping).
     const rt = new THREE.WebGLRenderTarget(size.x, size.y, {
-      samples: 4,
       type: THREE.HalfFloatType,
     });
     this.composer = new EffectComposer(renderer, rt);
@@ -56,6 +60,14 @@ export class PostFX {
     this.composer.addPass(this.vignette);
 
     this.composer.addPass(new OutputPass());
+
+    // FXAA runs last, on tone-mapped sRGB output where it works best.
+    this.fxaa = new ShaderPass(FXAAShader);
+    this.composer.addPass(this.fxaa);
+    this._pixelRatio = renderer.getPixelRatio();
+    this.fxaa.material.uniforms.resolution.value.set(
+      1 / (size.x * this._pixelRatio), 1 / (size.y * this._pixelRatio)
+    );
 
     // respect high-DPI (EffectComposer defaults pixelRatio to 1 for custom RTs)
     this.composer.setPixelRatio(renderer.getPixelRatio());
@@ -76,6 +88,8 @@ export class PostFX {
   setSize(w, h) {
     this.composer.setSize(w, h);
     this.bloom.setSize(w, h);
+    const pr = this._pixelRatio ?? 1;
+    this.fxaa.material.uniforms.resolution.value.set(1 / (w * pr), 1 / (h * pr));
   }
 
   render() { this.composer.render(); }
