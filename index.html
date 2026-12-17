@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Lumenweave</title>
+  <link rel="stylesheet" href="css/style.css" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "./vendor/three/three.module.js",
+        "three/addons/": "./vendor/three/addons/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <canvas id="game"></canvas>
+
+  <!-- ============ HUD ============ -->
+  <div id="hud" class="hidden">
+    <!-- top-left : lantern charge gauge -->
+    <div id="gauge" title="Lantern charge">
+      <svg viewBox="0 0 34 96" width="34" height="96" aria-hidden="true">
+        <defs>
+          <linearGradient id="gaugeGrad" x1="0" y1="1" x2="0" y2="0">
+            <stop offset="0" stop-color="#F59E0B"/>
+            <stop offset="1" stop-color="#FFC857"/>
+          </linearGradient>
+        </defs>
+        <path d="M17 4 C 26 22, 29 34, 29 48 A 12 12 0 1 1 5 48 C 5 34, 8 22, 17 4 Z"
+              fill="none" stroke="rgba(255,200,87,.35)" stroke-width="1.4"/>
+        <clipPath id="gaugeClip">
+          <path d="M17 4 C 26 22, 29 34, 29 48 A 12 12 0 1 1 5 48 C 5 34, 8 22, 17 4 Z"/>
+        </clipPath>
+        <rect id="gaugeFill" x="0" y="96" width="34" height="96" fill="url(#gaugeGrad)" clip-path="url(#gaugeClip)" opacity="0.9"/>
+        <circle cx="17" cy="60" r="4.5" fill="#FFC857" opacity="0.95"/>
+        <circle cx="17" cy="60" r="8" fill="none" stroke="#FFC857" stroke-width="0.8" opacity="0.5"/>
+      </svg>
+      <div class="gauge-label">LUMEN</div>
+    </div>
+
+    <!-- top-right : bridge strength / constellation tracker -->
+    <div id="tracker">
+      <div id="trackerStars"></div>
+      <div id="trackerText">BRIDGE STRENGTH: 0%</div>
+    </div>
+
+    <!-- bottom : diegetic controller prompts -->
+    <div id="prompt" class="prompt"></div>
+
+    <!-- act interstitials -->
+    <div id="actCard" class="act-card"></div>
+
+    <!-- weave tension readout (diegetic, near bottom) -->
+    <div id="tension" class="hidden"><span id="tensionPct">0%</span></div>
+  </div>
+
+  <!-- ============ Title screen ============ -->
+  <div id="title" class="screen">
+    <div class="title-inner">
+      <div class="title-glyph">✦</div>
+      <h1 class="game-title">LUMENWEAVE</h1>
+      <p class="game-sub">weave living light &mdash; mend the fractured sky</p>
+      <p class="press-start" id="pressStart">press any button to begin</p>
+    </div>
+  </div>
+
+  <!-- ============ Respawn flash ============ -->
+  <div id="flash" class="flash"></div>
+
+  <!-- ============ Ending ============ -->
+  <div id="ending" class="screen hidden">
+    <div class="title-inner">
+      <div class="title-glyph">✦</div>
+      <h1 class="game-title small">LUMENWEAVE</h1>
+      <p class="game-sub">the sky remembers every thread</p>
+      <button id="replayBtn" class="replay">Weave again</button>
+    </div>
+  </div>
+
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>
