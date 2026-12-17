@@ -23,6 +23,10 @@ html, body {
   color: var(--ink);
   -webkit-font-smoothing: antialiased;
   user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  touch-action: none;
+  overscroll-behavior: none;
 }
 
 #game { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
@@ -251,4 +255,63 @@ html, body {
 #ending.dimmed {
   opacity: 0.72;
   transition: opacity 10s ease;
+}
+
+/* ---------- touch controls (phones) ----------
+   Materialized on the first real touch: dynamic left-thumb stick,
+   WEAVE and PULSE buttons bottom-right, drag anywhere on the right
+   half to steer the beam. Hidden on desktop and during the blackout. */
+#touch-ui {
+  position: fixed; inset: 0;
+  z-index: 12; /* above HUD, below the blackout veil */
+  pointer-events: none;
+  display: none;
+}
+body.touch #touch-ui { display: block; }
+
+#stick-base {
+  position: absolute;
+  width: 128px; height: 128px;
+  border-radius: 50%;
+  border: 1.5px solid rgba(255, 200, 87, 0.35);
+  background: radial-gradient(circle, rgba(255,200,87,.07), rgba(255,200,87,.02));
+  transform: translate(-50%, -50%);
+  opacity: 0;
+  transition: opacity .25s ease;
+}
+#stick-base.on { opacity: 1; }
+#stick-knob {
+  position: absolute; left: 50%; top: 50%;
+  width: 52px; height: 52px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(255,200,87,.55), rgba(255,200,87,.15));
+  box-shadow: 0 0 18px rgba(255, 200, 87, 0.35);
+  transform: translate(-50%, -50%);
+}
+
+.t-btn {
+  position: absolute;
+  pointer-events: auto;
+  display: flex; align-items: center; justify-content: center;
+  border-radius: 50%;
+  border: 1.5px solid rgba(255, 200, 87, 0.45);
+  color: var(--gold);
+  letter-spacing: 3px;
+  background: rgba(20, 25, 54, 0.35);
+  -webkit-tap-highlight-color: transparent;
+  transition: background .15s ease, transform .1s ease;
+}
+.t-btn.on {
+  background: rgba(255, 200, 87, 0.28);
+  transform: scale(0.94);
+}
+.t-btn[data-touch="weave"] {
+  right: 26px; bottom: 30px;
+  width: 104px; height: 104px;
+  font-size: 13px;
+}
+.t-btn[data-touch="pulse"] {
+  right: 150px; bottom: 68px;
+  width: 64px; height: 64px;
+  font-size: 18px;
 }

@@ -1,1 +1,7 @@
 __pycache__
+
+# Android build artifacts
+android/build/
+android/debug.keystore
+*.apk
+*.apk.idsig

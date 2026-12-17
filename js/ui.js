@@ -105,9 +105,21 @@ export class UI {
     this.el.ending.classList.add('dimmed');
   }
 
-  /** Prompt text adapted to the active device. */
-  static prompts(gamepad) {
-    if (gamepad) {
+  /** Prompt text adapted to the active device (Input instance). */
+  static prompts(input) {
+    if (input && input.touchActive) {
+      return {
+        move: 'left thumb to walk',
+        weave: 'hold <span class="key">◉</span> to weave bridge',
+        pulse: '<span class="key">✦</span> steady wild light',
+        finale: 'hold <span class="key">◉</span> raise the lantern to the sky',
+        lastSpan: 'the last thread reaches far — weave it from the steps below, or from the island itself',
+        misaligned: 'the light did not align — stand where the thread begins, and hold your lantern steady on the node',
+        full: '[ hold ◉ to weave bridge | left thumb to walk ]',
+        begin: 'tap to begin',
+      };
+    }
+    if (input === true || (input && input.gamepadActive)) {
       return {
         move: '<span class="key">L</span> to walk',
         weave: '<span class="key">Hold RT</span> to weave bridge',

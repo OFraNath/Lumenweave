@@ -83,10 +83,18 @@ class Game {
     this._misalignedHintedFor = -1; // span index already coached ("light did not align")
     this._darkenAt = 0;             // ending: when the world slowly fades to black
 
-    this.ui.el.replayBtn.addEventListener('click', () => window.location.reload());
+    this.ui.el.replayBtn.addEventListener('click', () => {
+      // remember the rebirth so the new page rises slowly from the dark
+      try { sessionStorage.setItem('lumenweave-reborn', '1'); } catch (_) {}
+      this.ui.el.replayBtn.disabled = true;
+      const end = this.ui.el.ending;
+      end.style.transition = 'opacity .9s ease';
+      end.style.opacity = '0';
+      setTimeout(() => window.location.reload(), 950);
+    });
     window.addEventListener('resize', () => this._onResize());
 
-    this.ui.setPrompt(UI.prompts(false).full, 0);
+    this.ui.setPrompt(UI.prompts(this.input).full, 0);
     this.ui.setStrength(0, 0);
     this.ui.setCharge(1);
 
@@ -109,7 +117,7 @@ class Game {
     this.audio.init();
     this.ui.fadeTitle();
     this.ui.showHUD();
-    const p = UI.prompts(this.input.gamepadActive);
+    const p = UI.prompts(this.input);
     this.ui.setPrompt(p.full, 11000);
     this.ui.showAct(ACTS[0].name, ACTS[0].line);
     this.audio.chime(261.63, 0.14);
@@ -140,7 +148,7 @@ class Game {
       const next = this.weaver.activeSpan;
       if (next && next.wild && !this._wildHinted) {
         this._wildHinted = true;
-        const p = UI.prompts(this.input.gamepadActive);
+        const p = UI.prompts(this.input);
         setTimeout(() => {
           if (this.state === 'play') this.ui.setPrompt(p.pulse, 9000);
         }, 3500);
@@ -148,7 +156,7 @@ class Game {
       // one span left — the last thread climbs steep; coach the angle
       if (this.lockedCount === this.weaver.total - 1 && !this._lastSpanHinted) {
         this._lastSpanHinted = true;
-        const p = UI.prompts(this.input.gamepadActive);
+        const p = UI.prompts(this.input);
         setTimeout(() => {
           if (this.state === 'play') this.ui.setPrompt(p.lastSpan, 12000);
         }, 4000);
@@ -207,7 +215,7 @@ class Game {
     if (dx * dx + dz * dz < isl.r * isl.r && Math.abs(p.y - isl.topY) < 1.5) {
       this.finaleStarted = true;
       this.weaver.beginFinale();
-      this.ui.setPrompt(UI.prompts(this.input.gamepadActive).finale, 0);
+      this.ui.setPrompt(UI.prompts(this.input).finale, 0);
       this.ui.showAct(ACTS[3].name, ACTS[3].line, 5000);
       this.audio.finale();
       this.companion.ascend();
@@ -360,7 +368,7 @@ class Game {
 
   _updatePrompt(events) {
     if (this.finaleStarted) return;
-    const p = UI.prompts(this.input.gamepadActive);
+    const p = UI.prompts(this.input);
     const span = this.weaver.activeSpan;
 
     if (span && events.aiming && !this._firstWeaveHinted) {
@@ -382,6 +390,22 @@ class Game {
 // boot
 try {
   window.__lumenweave = new Game();
+  // returning from an ending via "Weave again": the title emerges
+  // slowly from the dark instead of popping back in
+  try {
+    if (sessionStorage.getItem('lumenweave-reborn')) {
+      sessionStorage.removeItem('lumenweave-reborn');
+      const veil = document.createElement('div');
+      veil.id = 'blackout';
+      veil.style.zIndex = '40'; // over everything, title included
+      veil.style.opacity = '1';
+      document.body.appendChild(veil);
+      void veil.offsetWidth; // reflow so the fade actually runs
+      veil.style.transition = 'opacity 4.5s ease';
+      veil.style.opacity = '0';
+      setTimeout(() => veil.remove(), 5200);
+    }
+  } catch (_) { /* storage blocked — just start normally */ }
 } catch (err) {
   const el = document.getElementById('pressStart');
   if (el) el.textContent = 'the lantern failed to ignite — see console';
