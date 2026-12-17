@@ -12,6 +12,7 @@ export class Soundscape {
     this.musicLevel = 0;
     this._endingMusic = false;
     this._endingT = 0;
+    this._endingIntensity = 0; // 0→1 swell that drives the ending's intensity
   }
 
   /** Must be called from a user gesture. */
@@ -163,8 +164,9 @@ export class Soundscape {
     // wind with speed
     this.windGain.gain.setTargetAtTime(0.015 + st.speed * 0.05, t, 0.3);
 
-    // pad swells as journey progresses
-    this.padGain.gain.setTargetAtTime(0.14 + st.progress * 0.10, t, 1.5);
+    // pad swells as journey progresses, but bows to the growing score
+    const bed = 0.14 + st.progress * 0.10;
+    this.padGain.gain.setTargetAtTime(bed * (1 - 0.35 * this.musicLevel / 7), t, 1.5);
 
     // footsteps
     this._stepAccum += st.distanceMoved;
@@ -175,7 +177,7 @@ export class Soundscape {
       this._stepAccum = 0;
     }
 
-    // the score: voices unlock as spans lock; it slows & resolves at the ending
+    // the score: voices unlock as spans lock; it swells into the finale
     if (this.musicLevel > 0 || this._endingMusic) this._scheduleMusic();
   }
 
@@ -290,8 +292,9 @@ export class Soundscape {
 
   // ---------------- the woven score ----------------
   // A slow 4-bar loop in A minor (Am–F–C–G). Every locked span unlocks one
-  // voice; by the seventh the ensemble is complete. At the ending it keeps
-  // playing full, then ritards and fades while a warm major chord resolves.
+  // voice; by the seventh the ensemble is complete. At the ending the score
+  // swells — bus rises, tempo lifts, density grows — and a rising flourish
+  // lands in a full A-major triumph while the world darkens underneath.
 
   /** Enable score voices — call with the locked-span count. */
   setMusicLevel(n) {
@@ -303,35 +306,74 @@ export class Soundscape {
     });
   }
 
-  /** Ending: the ensemble plays on, then slows and resolves. */
+  /** Ending: the ensemble swells into a triumphant flourish — it never
+      fades out on its own; the world darkens underneath it (slowFade). */
   beginEndingMusic() {
     if (!this.started) return;
     this._endingMusic = true;
     this._endingT = this.ctx.currentTime;
+    this._endingIntensity = 0;
     const t = this.ctx.currentTime;
-    // voices hold ~6s of full music, then drift away under the title
-    this._layerGains.forEach((g) => g.gain.setTargetAtTime(0, t + 6, 3.0));
+    // headroom for the finale: the score rises above the ambient bed
+    this.musicBus.gain.cancelScheduledValues(t);
+    this.musicBus.gain.setValueAtTime(this.musicBus.gain.value, t);
+    this.musicBus.gain.linearRampToValueAtTime(2.05, t + 9);
+    // the flourish: a rising run of light that lands in full A major
+    this._flourish(t + 1.2);
+  }
+
+  /** The world slowly dims — master fades to silence over `seconds`. */
+  slowFade(seconds = 10) {
+    if (!this.started) return;
+    const t = this.ctx.currentTime;
+    this.master.gain.cancelScheduledValues(t);
+    this.master.gain.setValueAtTime(this.master.gain.value, t);
+    this.master.gain.linearRampToValueAtTime(0, t + seconds);
   }
 
   _buildMusic() {
     const c = this.ctx;
-    // one gain node per voice: silent while dormant, ramps up when unlocked
+    // the score gets its own bus: headroom above the ambient bed, a touch of
+    // compression so the ensemble glues instead of blurring, one shared echo
+    this.musicBus = c.createGain();
+    this.musicBus.gain.value = 1.4;
+    const comp = c.createDynamicsCompressor();
+    comp.threshold.value = -18;
+    comp.knee.value = 12;
+    comp.ratio.value = 3;
+    comp.attack.value = 0.004;
+    comp.release.value = 0.24;
+    this.musicBus.connect(comp).connect(this.master);
+    const busSend = c.createGain();
+    busSend.gain.value = 0.2;
+    this.musicBus.connect(busSend).connect(this.delay);
+
+    // one gain + tone-shaping filter + stereo position per voice, so each
+    // layer carves its own band of the spectrum and its own place in the field
     this._layerGains = [];
-    const sends = [0.30, 0.06, 0.26, 0.18, 0.45, 0.30, 0.34];
-    sends.forEach((s) => {
+    const shape = [
+      { type: 'highpass', freq: 220, pan: -0.28 }, // 1 · bell arpeggio
+      { type: 'lowpass', freq: 260, pan: 0 },      // 2 · bass heartbeat
+      { type: 'lowpass', freq: 3400, pan: 0.22 },  // 3 · melody
+      { type: 'lowpass', freq: 1900, pan: -0.12 }, // 4 · harmony swell
+      { type: 'highpass', freq: 2600, pan: 0.38 }, // 5 · shimmer
+      { type: 'highpass', freq: 700, pan: 0.3 },   // 6 · harp echo
+      { type: 'lowpass', freq: 4200, pan: 0.1 },   // 7 · chorus
+    ];
+    shape.forEach((sf) => {
       const g = c.createGain();
       g.gain.value = 0;
-      g.connect(this.master);
-      const send = c.createGain();
-      send.gain.value = s;
-      g.connect(send).connect(this.delay);
+      const filt = c.createBiquadFilter();
+      filt.type = sf.type;
+      filt.frequency.value = sf.freq;
+      const pan = c.createStereoPanner();
+      pan.pan.value = sf.pan;
+      g.connect(filt).connect(pan).connect(this.musicBus);
       this._layerGains.push(g);
     });
     this._musicStep = 0;
     this._musicNextT = 0;
     this._musicBpm = 72;
-    this._musicSlow = 1;     // >1 while the ending ritardando runs
-    this._resolvePlayed = false;
   }
 
   _scheduleMusic() {
@@ -339,17 +381,13 @@ export class Soundscape {
     if (!this._musicNextT) this._musicNextT = now + 0.1;
     if (this._musicNextT < now - 0.5) this._musicNextT = now + 0.05; // resync after a stall
     if (this._endingMusic) {
-      const el = now - this._endingT;
-      if (el > 5.5) {
-        const k = Math.min(1, (el - 5.5) / 7);              // 7 s ritardando
-        this._musicSlow = 1 + 2.2 * (k * k * (3 - 2 * k));  // smoothstep 1 → 3.2
-      }
-      if (el > 7.5 && !this._resolvePlayed) {
-        this._resolvePlayed = true;
-        this._resolveChord(now + 0.3);
-      }
+      // the ending swells: intensity ramps in over 10 s and the tempo lifts
+      // slightly — the score grows brighter and more driven, never fades
+      this._endingIntensity = Math.min(1, (now - this._endingT) / 10);
+      this._musicBpm = 72 + 5 * this._endingIntensity;
     }
-    const stepDur = (60 / this._musicBpm / 2) / this._musicSlow;
+    const breathe = 1 + 0.014 * Math.sin(now * 0.21); // slow tempo breathing
+    const stepDur = (60 / this._musicBpm / 2) / breathe;
     while (this._musicNextT < now + 0.35) {
       this._playStep(this._musicStep, this._musicNextT, stepDur);
       this._musicStep++;
@@ -364,42 +402,55 @@ export class Soundscape {
     const ch = CHORDS[bar];
     const barDur = stepDur * 8;
     const ARP = [0, 1, 2, 3, 4, 3, 2, 1];
+    const inten = this._endingIntensity;                        // ending swell
+    const vel = () => (0.86 + Math.random() * 0.28) * (1 + 0.35 * inten); // humanized dynamics
+    const jt = () => (Math.random() - 0.5) * stepDur * 0.08;   // humanized timing
 
     // 1 · bell arpeggio — the thread motif
     if (L >= 1) {
-      const v = (s === 0 || s === 4) ? 0.10 : 0.068;
-      this._note(0, ch.tones[ARP[s]], t, Math.min(1.5, stepDur * 2.6), v, 'sine', 0.012);
+      const v = (s === 0 || s === 4) ? 0.115 : 0.075;
+      this._note(0, ch.tones[ARP[s]], t + jt(), Math.min(1.5, stepDur * 2.6), v * vel(), 'sine', 0.012);
+      if (inten > 0.5 && (s === 0 || s === 4)) {
+        // celebratory octave echo trailing the downbeats
+        this._note(0, ch.tones[ARP[s]] + 12, t + stepDur * 0.5, 0.9, 0.038 * inten, 'sine', 0.01);
+      }
     }
     // 2 · bass heartbeat — roots on the downbeats, a fifth answering
     if (L >= 2 && (s === 0 || s === 4)) {
-      this._note(1, ch.root, t, Math.min(2.4, barDur * 0.55), 0.16, 'sine', 0.025);
-      if (s === 4) this._note(1, ch.root + 7, t, 1.3, 0.085, 'sine', 0.025);
+      this._note(1, ch.root, t, Math.min(2.4, barDur * 0.55), 0.19 * vel(), 'sine', 0.025);
+      if (s === 4) this._note(1, ch.root + 7, t, 1.3, 0.1 * vel(), 'sine', 0.025);
+      if (inten > 0.35) this._note(1, ch.root + 12, t, 0.75, 0.05 * inten * vel(), 'sine', 0.02); // drive
     }
-    // 3 · melody — one long phrase every two bars
+    // 3 · melody — one long phrase every two bars, with an answering fall
     if (L >= 3 && s === 0) {
       const phrase = Math.floor(step / 16) % 4;
       const m = PENTA[(phrase * 2 + bar) % PENTA.length];
-      this._note(2, m, t, Math.min(3.4, barDur * 1.7), 0.08, 'triangle', 0.07);
-      if (phrase === 2) this._note(2, m + 2, t + stepDur * 2, 1.4, 0.055, 'triangle', 0.06);
+      this._note(2, m, t + jt(), Math.min(3.4, barDur * 1.7), 0.095 * vel(), 'triangle', 0.07);
+      if (phrase === 2) this._note(2, m + 2, t + stepDur * 2, 1.4, 0.06 * vel(), 'triangle', 0.06);
+      if (phrase === 3) this._note(2, m - 5, t + stepDur * 3, 1.6, 0.05 * vel(), 'triangle', 0.05);
     }
-    // 4 · harmony swell — a sustained chord under each bar
+    // 4 · harmony swell — a sustained, slightly detuned chord under each bar
     if (L >= 4 && s === 0) {
-      for (let i = 0; i < 3; i++) this._note(3, ch.tones[i], t, barDur * 1.05, 0.05, 'triangle', 0.9);
+      for (let i = 0; i < 3; i++) {
+        this._note(3, ch.tones[i], t, barDur * 1.05, 0.055 * vel() * (1 + 0.3 * inten), 'triangle', 0.9, (i - 1) * 4);
+      }
     }
-    // 5 · shimmer — sparse high sparkle, heavy on the delay
+    // 5 · shimmer — sparse high sparkle, denser as the ending swells
     if (L >= 5) {
       const h = (step * 2654435761 >>> 0) % 89;
-      if (h < 7) this._note(4, ch.tones[(step + 2) % 5] + 24, t, 1.7, 0.05, 'sine', 0.01);
+      if (h < 8 + Math.round(14 * inten)) this._note(4, ch.tones[(step + 2) % 5] + 24, t + jt(), 1.7, 0.055 * vel(), 'sine', 0.01);
     }
-    // 6 · harp echo — quiet off-beat octaves
-    if (L >= 6 && s % 2 === 1) {
-      this._note(5, ch.tones[(s >> 1) % 5] + 12, t, 0.9, 0.038, 'sine', 0.008);
+    // 6 · harp echo — quiet off-beat octaves; every step in the finale
+    if (L >= 6 && (s % 2 === 1 || inten > 0.6)) {
+      this._note(5, ch.tones[(s >> 1) % 5] + 12, t, 0.9, 0.045 * vel(), 'sine', 0.008);
     }
-    // 7 · chorus — the arpeggio doubled an octave up, detuned pair
-    if (L >= 7) {
-      const d = Math.min(1.5, stepDur * 2.6);
-      this._note(6, ch.tones[ARP[s]] + 12, t, d, 0.04, 'sine', 0.025, -7);
-      this._note(6, ch.tones[ARP[s]] + 12, t, d, 0.04, 'sine', 0.025, 7);
+    // 7 · chorus — slow octave-up swells on the bar's shoulders (not ticks)
+    if (L >= 7 && (s === 0 || s === 4)) {
+      const d = Math.min(2.6, barDur * 0.52);
+      const cv = 0.05 + 0.03 * inten;
+      this._note(6, ch.tones[ARP[s]] + 12, t, d, cv * vel(), 'sine', 0.35, -8);
+      this._note(6, ch.tones[ARP[s]] + 12, t, d, cv * vel(), 'sine', 0.35, 8);
+      if (inten > 0.5) this._note(6, ch.tones[ARP[s]], t, d, 0.03 * inten, 'sine', 0.4, 0); // body below
     }
   }
 
@@ -418,25 +469,52 @@ export class Soundscape {
     o.stop(t + dur + 0.1);
   }
 
-  /** Final resolution: a warm A-major chord swelling under the title. */
+  /** The triumphant flourish: a rising run of light that lands in a full
+      A-major swell — the score's answer to the whole journey. */
+  _flourish(t0) {
+    // ascending A-major run, bell-bright, quickening into the landing
+    const run = [69, 73, 76, 81, 85, 88, 93, 97]; // A4 C#5 E5 A5 C#6 E6 A6 C#7
+    let t = t0;
+    run.forEach((m, i) => {
+      this._note(0, m, t, 1.2, 0.085, 'sine', 0.01);
+      this._note(4, m + 12, t, 0.9, 0.028, 'sine', 0.01); // shimmer octave above
+      t += 0.16 - i * 0.013;
+    });
+    this._resolveChord(t);
+  }
+
+  /** The landing: a wide, warm A-major swell with a bloom of light. */
   _resolveChord(t) {
     const c = this.ctx;
-    [45, 52, 57, 61, 64, 69].forEach((m, i) => {
+    // A1 · A2 · E3 · A3 · C#4 · E4 · A4 · C#5 · E5 — deep body, bright crown
+    [33, 45, 52, 57, 61, 64, 69, 73, 76].forEach((m, i) => {
       const o = c.createOscillator();
-      o.type = i < 2 ? 'sine' : 'triangle';
+      o.type = i < 3 ? 'sine' : 'triangle';
       o.frequency.value = mtof(m);
-      o.detune.value = (Math.random() - 0.5) * 7;
+      o.detune.value = (Math.random() - 0.5) * 6;
       const g = c.createGain();
-      const v = 0.06 / (1 + i * 0.18);
+      const v = 0.068 / (1 + i * 0.16);
       g.gain.setValueAtTime(0.0001, t);
-      g.gain.exponentialRampToValueAtTime(v, t + 2.4);
-      g.gain.exponentialRampToValueAtTime(0.0001, t + 9.5);
+      g.gain.exponentialRampToValueAtTime(v, t + 1.7);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 11);
       o.connect(g);
-      g.connect(this.master);
-      g.connect(this.delay);
+      g.connect(this.musicBus); // rides the score bus for presence
       o.start(t);
-      o.stop(t + 10);
+      o.stop(t + 11.5);
     });
+    // a bloom of light: filtered noise rising and falling under the chord
+    const n = c.createBufferSource();
+    n.buffer = this._noiseBuffer(2.5);
+    const hp = c.createBiquadFilter();
+    hp.type = 'highpass';
+    hp.frequency.value = 5200;
+    const ng = c.createGain();
+    ng.gain.setValueAtTime(0.0001, t);
+    ng.gain.exponentialRampToValueAtTime(0.026, t + 0.5);
+    ng.gain.exponentialRampToValueAtTime(0.0001, t + 6.5);
+    n.connect(hp).connect(ng).connect(this.musicBus);
+    n.start(t);
+    n.stop(t + 7);
   }
 }
 

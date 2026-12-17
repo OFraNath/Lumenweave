@@ -28,6 +28,7 @@ export const TUNING = {
   pulseCost: 18,
   beamRange: 34,
   beamTolerance: 0.30,    // radians of aim slack
+  missHintAfter: 2.6,     // seconds of failed weave attempts before coaching
   weaveRate: 0.34,        // tension per second at perfect aim
   camDist: 7.4,
   camHeight: 3.4,

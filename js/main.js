@@ -31,22 +31,22 @@ class Game {
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     this.renderer.setSize(window.innerWidth, window.innerHeight);
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.12;
+    this.renderer.toneMappingExposure = 0.88;
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
     // ---------- scene ----------
     this.scene = new THREE.Scene();
-    this.scene.fog = new THREE.FogExp2(PALETTE.indigo, 0.011);
+    this.scene.fog = new THREE.FogExp2(PALETTE.indigo, 0.013);
 
     this.camera = new THREE.PerspectiveCamera(55, window.innerWidth / window.innerHeight, 0.1, 900);
     this.camera.position.set(0, 6, 12);
 
     // lights: cold moonlight + indigo ambient; the lantern is the warm heart
-    this.hemi = new THREE.HemisphereLight(0x3a4a7a, 0x0c0f1e, 0.55);
+    this.hemi = new THREE.HemisphereLight(0x3a4a7a, 0x0c0f1e, 0.34);
     this.scene.add(this.hemi);
 
-    this.moon = new THREE.DirectionalLight(PALETTE.moon, 0.85);
+    this.moon = new THREE.DirectionalLight(PALETTE.moon, 0.55);
     this.moon.position.set(-30, 50, 20);
     this.moon.castShadow = true;
     this.moon.shadow.mapSize.set(2048, 2048);
@@ -80,6 +80,8 @@ class Game {
     this.endingAt = 0;
     this.promptState = 'full';
     this._firstWeaveHinted = false;
+    this._misalignedHintedFor = -1; // span index already coached ("light did not align")
+    this._darkenAt = 0;             // ending: when the world slowly fades to black
 
     this.ui.el.replayBtn.addEventListener('click', () => window.location.reload());
     window.addEventListener('resize', () => this._onResize());
@@ -217,10 +219,15 @@ class Game {
     this.ui.hideHUD();
     this.sky.igniteAll();
     this.audio.finale();
-    this.audio.beginEndingMusic();   // full ensemble, then ritardando & resolve
+    this.audio.beginEndingMusic();   // the score swells into a triumphant flourish
+    this.weaver.beam.visible = false;      // the vertical sky beam has taken over
+    this.weaver.filaments.visible = false;
     this.ui.setStrength(100, this.weaver.total + 1); // the eighth star completes the crown
     this.postfx.flash(1.4);
     this.endingAt = this.time + 9;
+    // the text arrives, is read in silence with the full score swelling,
+    // then — 13 s later — everything slowly darkens
+    this._darkenAt = this.endingAt + 13;
   }
 
   // ---------- loop ----------
@@ -313,8 +320,8 @@ class Game {
 
       // ambient story lighting: warmer & brighter as the sky mends
       const mend = this.lockedCount / this.weaver.total;
-      this.hemi.intensity = 0.55 + mend * 0.35;
-      this.scene.fog.density = 0.011 - mend * 0.003;
+      this.hemi.intensity = 0.34 + mend * 0.24;
+      this.scene.fog.density = 0.013 - mend * 0.002;
 
       this.sky.update(dt);
       this.world.update(dt, now, this.player.pos);
@@ -326,7 +333,7 @@ class Game {
     }
 
     // ---- ending ----
-    // keep the audio world (and the score's ritardando) alive in this state
+    // keep the audio world alive in this state — the score swells here
     this.audio.update(dt, {
       weaving: false, tension: 0, speed: 0, grounded: true, onBridge: false,
       distanceMoved: 0, progress: 1,
@@ -343,6 +350,12 @@ class Game {
     if (this.time > this.endingAt && this.ui.el.ending.classList.contains('hidden')) {
       this.ui.showEnding();
     }
+    // after the text has been read: the world slowly dims to black
+    if (this._darkenAt && this.time > this._darkenAt) {
+      this._darkenAt = 0;
+      this.ui.fadeToBlack();
+      this.audio.slowFade(10);
+    }
   }
 
   _updatePrompt(events) {
@@ -357,6 +370,11 @@ class Game {
     if (this._firstWeaveHinted && this.lockedCount === 0 && span && !events.aiming) {
       // player wandered off the thread — re-guide
       if (Math.random() < 0.004) this.ui.setPrompt(p.weave, 4000);
+    }
+    // the light never lands while the player keeps trying — coach once per span
+    if (span && events.missTime > TUNING.missHintAfter && this._misalignedHintedFor !== span.index) {
+      this._misalignedHintedFor = span.index;
+      this.ui.setPrompt(p.misaligned, 9000);
     }
   }
 }

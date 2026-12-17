@@ -82,11 +82,11 @@ export class World {
       color: 0x2c3457, roughness: 0.85, metalness: 0.08, flatShading: true,
     });
     this.crystalMat = new THREE.MeshStandardMaterial({
-      color: PALETTE.cyan, emissive: PALETTE.cyan, emissiveIntensity: 1.6,
+      color: PALETTE.cyan, emissive: PALETTE.cyan, emissiveIntensity: 1.1,
       roughness: 0.25, metalness: 0.1, flatShading: true, transparent: true, opacity: 0.92,
     });
     this.crystalMatHot = new THREE.MeshStandardMaterial({
-      color: PALETTE.cyanHot, emissive: PALETTE.cyanHot, emissiveIntensity: 1.8,
+      color: PALETTE.cyanHot, emissive: PALETTE.cyanHot, emissiveIntensity: 1.25,
       roughness: 0.25, metalness: 0.1, flatShading: true, transparent: true, opacity: 0.92,
     });
   }
@@ -101,7 +101,10 @@ export class World {
       { x: 56, y: 8, z: -40, r: 4.0, act: 1, wild: true },
       { x: 64, y: 15, z: -54, r: 3.6, act: 2 },
       { x: 70, y: 23, z: -70, r: 3.6, act: 2 },
-      { x: 74, y: 32, z: -88, r: 7.0, act: 3, sanctuary: true },
+      // sanctuary sits at 28.5 (not 32): the final thread must meet the beam
+      // from island 6 — a 9-unit climb left the node at ~46°, past comfortable
+      // beam pitch; 5.5 keeps the ascent but lets the beam meet it naturally.
+      { x: 74, y: 28.5, z: -88, r: 7.0, act: 3, sanctuary: true },
     ];
     this.defs = defs;
 
@@ -182,7 +185,7 @@ export class World {
       const a = (i / runeCount) * Math.PI * 2 + index * 1.7;
       const tex = makeRuneTexture(1234 + index * 97 + i * 31);
       const mat = new THREE.MeshBasicMaterial({
-        map: tex, transparent: true, opacity: 0.35,
+        map: tex, transparent: true, opacity: 0.28,
         color: PALETTE.gold, blending: THREE.AdditiveBlending, depthWrite: false,
       });
       const plane = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 1.4), mat);
@@ -221,7 +224,7 @@ export class World {
       for (let i = 0; i < 3; i++) {
         const tex = makeRuneTexture(777 + i * 53);
         const mat = new THREE.MeshBasicMaterial({
-          map: tex, transparent: true, opacity: 0.5, color: PALETTE.gold,
+          map: tex, transparent: true, opacity: 0.38, color: PALETTE.gold,
           blending: THREE.AdditiveBlending, depthWrite: false,
         });
         const face = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 1.6), mat);
@@ -266,7 +269,7 @@ export class World {
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
     this.dustMat = new THREE.PointsMaterial({
-      color: 0xffe0a0, size: 0.07, transparent: true, opacity: 0.5,
+      color: 0xffe0a0, size: 0.07, transparent: true, opacity: 0.36,
       blending: THREE.AdditiveBlending, depthWrite: false, sizeAttenuation: true,
     });
     this.dust = new THREE.Points(geo, this.dustMat);
@@ -281,7 +284,7 @@ export class World {
     }
     // runes pulse softly
     for (const r of this.runes) {
-      r.mesh.material.opacity = 0.28 + 0.22 * (0.5 + 0.5 * Math.sin(time * 1.1 + r.phase));
+      r.mesh.material.opacity = 0.2 + 0.16 * (0.5 + 0.5 * Math.sin(time * 1.1 + r.phase));
     }
     // orbiting tiles
     for (const t of this.tiles) {

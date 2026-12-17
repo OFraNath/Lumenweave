@@ -89,6 +89,22 @@ export class UI {
 
   hideEnding() { this.el.ending.classList.add('hidden'); }
 
+  /** The world slowly darkens beneath the still-swelling score — the UI
+      dims only slightly and stays clickable. Must match audio.slowFade. */
+  fadeToBlack(seconds = 10) {
+    let f = document.getElementById('blackout');
+    if (!f) {
+      f = document.createElement('div');
+      f.id = 'blackout';
+      document.body.appendChild(f);
+      void f.offsetWidth; // reflow so the transition below actually runs
+    }
+    f.style.transition = `opacity ${seconds}s ease`;
+    f.style.opacity = '1';
+    // the ending screen bows down a little, but never out of sight
+    this.el.ending.classList.add('dimmed');
+  }
+
   /** Prompt text adapted to the active device. */
   static prompts(gamepad) {
     if (gamepad) {
@@ -97,7 +113,8 @@ export class UI {
         weave: '<span class="key">Hold RT</span> to weave bridge',
         pulse: '<span class="key">LB</span> steady wild light',
         finale: '<span class="key">Hold RT</span> raise the lantern to the sky',
-        lastSpan: 'the last thread climbs steep — use the steps as ladders for a truer angle',
+        lastSpan: 'the last thread reaches far — weave it from the steps below, or from the island itself',
+        misaligned: 'the light did not align — stand where the thread begins, and hold your lantern steady on the node',
         full: '[ Hold RT to weave bridge | L to walk ]',
         begin: 'press any button to begin',
       };
@@ -107,7 +124,8 @@ export class UI {
       weave: '<span class="key">Hold Space / Click</span> to weave bridge',
       pulse: '<span class="key">E</span> steady wild light',
       finale: '<span class="key">Hold Space</span> raise the lantern to the sky',
-      lastSpan: 'the last thread climbs steep — use the steps as ladders for a truer angle',
+      lastSpan: 'the last thread reaches far — weave it from the steps below, or from the island itself',
+      misaligned: 'the light did not align — stand where the thread begins, and hold your lantern steady on the node',
       full: '[ Hold Space to weave bridge | WASD to walk ]',
       begin: 'press any key to begin',
     };

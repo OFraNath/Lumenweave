@@ -53,7 +53,7 @@ export class PostFX {
 
     this.composer.addPass(new RenderPass(scene, camera));
 
-    this.bloom = new UnrealBloomPass(new THREE.Vector2(size.x, size.y), 0.85, 0.55, 0.72);
+    this.bloom = new UnrealBloomPass(new THREE.Vector2(size.x, size.y), 0.45, 0.4, 0.85);
     this.composer.addPass(this.bloom);
 
     this.vignette = new ShaderPass(VignetteShader);
@@ -81,7 +81,7 @@ export class PostFX {
 
   update(dt, time) {
     this._boost = Math.max(0, this._boost - dt * 1.1);
-    this.bloom.strength = 0.85 + this._boost;
+    this.bloom.strength = 0.45 + this._boost * 0.75;
     this.vignette.uniforms.uTime.value = time;
   }
 

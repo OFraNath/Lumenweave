@@ -80,7 +80,7 @@ export class Player {
 
     // glowing core
     this.coreMat = new THREE.MeshStandardMaterial({
-      color: 0xffe9b0, emissive: PALETTE.gold, emissiveIntensity: 2.4,
+      color: 0xffe9b0, emissive: PALETTE.gold, emissiveIntensity: 1.8,
       roughness: 0.3,
     });
     const core = new THREE.Mesh(new THREE.IcosahedronGeometry(0.095, 1), this.coreMat);
@@ -97,7 +97,7 @@ export class Player {
     );
     this.lantern.add(glass);
 
-    this.light = new THREE.PointLight(PALETTE.gold, 2.6, 20, 1.6);
+    this.light = new THREE.PointLight(PALETTE.gold, 1.9, 17, 1.7);
     this.lantern.add(this.light);
 
     // arm holding lantern
@@ -243,9 +243,9 @@ export class Player {
 
   /** Lantern brightness follows charge & weaving. */
   setLantern(charge01, tension) {
-    const base = 0.6 + charge01 * 2.2;
-    this.light.intensity = base + tension * 3.4;
-    this.coreMat.emissiveIntensity = 1.6 + charge01 * 1.4 + tension * 3.2;
+    const base = 0.45 + charge01 * 1.7;
+    this.light.intensity = base + tension * 2.6;
+    this.coreMat.emissiveIntensity = 1.15 + charge01 * 1.05 + tension * 2.5;
     const s = 1 + tension * 0.35 + Math.sin(performance.now() * 0.004) * 0.05;
     this.core.scale.setScalar(s);
   }

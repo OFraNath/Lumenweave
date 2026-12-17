@@ -23,7 +23,7 @@ const beamFrag = /* glsl */`
     float fall = pow(1.0 - along, 1.35);
     float streak = 0.75 + 0.25 * sin(along * 46.0 - uTime * 9.0 + vUv.x * 6.2831 * 3.0);
     float core = smoothstep(0.0, 0.25, along) * 0.4 + 0.6;
-    float a = fall * streak * core * uStrength * 0.55;
+    float a = fall * streak * core * uStrength * 0.42;
     gl_FragColor = vec4(uColor, a);
   }
 `;
@@ -32,7 +32,7 @@ function makeStepMaterial() {
   return new THREE.MeshStandardMaterial({
     color: 0xffd98a,
     emissive: PALETTE.amber,
-    emissiveIntensity: 1.5,
+    emissiveIntensity: 0.95,
     roughness: 0.35,
     metalness: 0.15,
     flatShading: true,
@@ -51,6 +51,8 @@ export class Weaver {
     this.charge = TUNING.chargeMax;
     this.tension = 0;
     this.activeIndex = 0;
+    this.outOfReach = false;
+    this.missTime = 0;      // persistent failed weave attempts (coaching)
     this.finaleProgress = 0;
     this.finaleActive = false;
     this.stabilizedUntil = 0;
@@ -154,14 +156,14 @@ export class Weaver {
       const ring = new THREE.Mesh(
         new THREE.TorusGeometry(0.55, 0.05, 8, 24),
         new THREE.MeshStandardMaterial({
-          color: ringColor, emissive: ringColor, emissiveIntensity: 2.2, roughness: 0.3,
+          color: ringColor, emissive: ringColor, emissiveIntensity: 1.5, roughness: 0.3,
         })
       );
       nodeGroup.add(ring);
       const ring2 = new THREE.Mesh(
         new THREE.TorusGeometry(0.34, 0.03, 6, 20),
         new THREE.MeshStandardMaterial({
-          color: ringColor, emissive: ringColor, emissiveIntensity: 1.6, roughness: 0.3,
+          color: ringColor, emissive: ringColor, emissiveIntensity: 1.05, roughness: 0.3,
         })
       );
       ring2.rotation.x = Math.PI / 2.6;
@@ -248,7 +250,7 @@ export class Weaver {
    */
   update(dt, input, player, now) {
     this.time = now;
-    const events = { locked: null, pulseFired: false, aiming: false, weaving: false };
+    const events = { locked: null, pulseFired: false, aiming: false, weaving: false, missTime: 0 };
 
     const span = this.activeSpan;
     const lanternPos = player.lanternWorld(_lp);
@@ -256,10 +258,12 @@ export class Weaver {
 
     // ---- finale: raise the lantern at the sanctuary ----
     if (this.finaleActive) {
+      this.outOfReach = false;
       return this._updateFinale(dt, input, player, events);
     }
 
     if (!span) {
+      this.outOfReach = false;
       this.beam.visible = false;
       this.filaments.visible = false;
       return events;
@@ -280,9 +284,12 @@ export class Weaver {
     span.ring.rotation.y = now * 0.8;
     span.ring2.rotation.z = now * 1.1;
 
+    // the thread can only be woven from where it begins — its origin island
+    this.outOfReach = !this._inWeaveReach(player, span);
+
     // pulse to stabilize wild light
     if (input.pulsePressed) {
-      if (span.wild && this.charge >= TUNING.pulseCost &&
+      if (span.wild && this.charge >= TUNING.pulseCost && !this.outOfReach &&
           lanternPos.distanceTo(span.nodePos) < TUNING.beamRange) {
         this.charge -= TUNING.pulseCost;
         this.stabilizedUntil = now + 2.6;
@@ -292,7 +299,8 @@ export class Weaver {
     }
 
     // ---- beam & weaving ----
-    const holdWeave = input.weave > 0.06;
+    const holding = input.weave > 0.06;
+    const holdWeave = holding && !this.outOfReach; // far away, the thread ignores you
     const dist = lanternPos.distanceTo(span.nodePos);
     const inRange = dist < TUNING.beamRange;
     const toNode = _toNode.copy(span.nodePos).sub(lanternPos).normalize();
@@ -304,8 +312,15 @@ export class Weaver {
       beamDir.lerp(toNode, 0.45).normalize();
       angle = beamDir.angleTo(toNode);
     }
-    const aimed = inRange && angle < tol;
+    const aimed = inRange && !this.outOfReach && angle < tol;
     events.aiming = aimed;
+
+    // persistent failed attempts — weaving while the light never lands
+    // (out of reach, off-angle, or out of range). main.js turns enough of
+    // this into a gentle "the light did not align" coaching hint.
+    if (holding && !aimed) this.missTime += dt;
+    else this.missTime = Math.max(0, this.missTime - dt * 2.2);
+    events.missTime = this.missTime;
 
     if (holdWeave && this.charge > 1) {
       events.weaving = true;
@@ -318,18 +333,21 @@ export class Weaver {
       this.tension = span.tension;
     }
 
-    // beam visual
-    const beamOn = holdWeave || aimed;
+    // beam visual — a faint, useless glimmer when out of reach
+    const beamOn = holding || aimed;
     this.beam.visible = beamOn;
     if (beamOn) {
-      const len = inRange ? Math.min(dist, TUNING.beamRange) : TUNING.beamRange * 0.45;
+      const len = this.outOfReach ? TUNING.beamRange * 0.3
+                : inRange ? Math.min(dist, TUNING.beamRange)
+                : TUNING.beamRange * 0.45;
       this.beam.position.copy(lanternPos);
       this.beam.quaternion.setFromUnitVectors(_zAxis, beamDir);
       const spread = 0.35 + span.tension * 0.5 + (aimed ? 0.15 : 0);
       this.beam.scale.set(spread, spread, len);
       this.beamMat.uniforms.uTime.value = now;
-      this.beamMat.uniforms.uStrength.value =
-        (holdWeave ? input.weave : 0.4) * (aimed ? 1 : 0.45);
+      this.beamMat.uniforms.uStrength.value = this.outOfReach
+        ? 0.09 // out of reach: a faint, useless glimmer
+        : (holdWeave ? input.weave : 0.4) * (aimed ? 1 : 0.45);
       this.beamMat.uniforms.uColor.value.set(span.wild && now > this.stabilizedUntil ? PALETTE.cyanHot : PALETTE.gold);
     }
 
@@ -346,7 +364,7 @@ export class Weaver {
 
     // node feedback
     const pulse = 0.5 + 0.5 * Math.sin(now * (aimed ? 7 : 2.2));
-    span.ring.material.emissiveIntensity = 1.6 + pulse * (aimed ? 2.4 : 0.8);
+    span.ring.material.emissiveIntensity = 1.1 + pulse * (aimed ? 1.7 : 0.5);
     span.halo.material.opacity = Math.max(0.08, span.halo.material.opacity * Math.pow(0.1, dt)) + (aimed ? 0.12 : 0.03) * pulse;
     const ns = aimed ? 1.12 + pulse * 0.08 : 1;
     span.nodeMesh.scale.setScalar(ns);
@@ -363,6 +381,7 @@ export class Weaver {
       events.locked = span.index;
       this.activeIndex++;
       this.tension = 0;
+      this.missTime = 0;
       this._finalizeBridge(span);
     }
 
@@ -370,6 +389,28 @@ export class Weaver {
   }
 
   _drainCharge(dt) { return TUNING.chargeDrain * dt * (1 + this.tension * 0.4); }
+
+  /**
+   * Can the player weave this span from where they stand?
+   * The thread begins on its origin island, so you must stand on that island
+   * (or on the bridge touching it). Margin is r + 2: the tightest edge-to-edge
+   * gap between consecutive islands is ~7 units (isles 0→1 sit 16.97 apart,
+   * minus radii 6 + 4), so the reach can never stretch back to the previous
+   * island — yet the whole origin island, including its far rim, stays playable.
+   * The final span is the exception: it is meant to be reached from afar —
+   * from the stairway of steps below — so it gets a looser margin (r + 6)
+   * and a taller y-tolerance, while still never reaching island 5 proper.
+   */
+  _inWeaveReach(player, span) {
+    const isl = this.world.islands[span.fromIsland];
+    if (!isl) return true;
+    const isLast = span.index === this.total - 1;
+    const dx = player.pos.x - isl.cx;
+    const dz = player.pos.z - isl.cz;
+    const rr = isl.r + (isLast ? 6 : 2);
+    const yTol = isLast ? 4 : 3;
+    return dx * dx + dz * dz < rr * rr && Math.abs(player.pos.y - isl.topY) < yTol;
+  }
 
   _updateBridge(span, dt) {
     const br = span.bridge;
@@ -389,7 +430,7 @@ export class Weaver {
         step.scale.set(s * pop, s, s * pop);
         // locked steps breathe gently
         if (br.locked) {
-          step.material.emissiveIntensity = 1.3 + 0.5 * Math.sin(this.time * 2 + step.userData.t * 9);
+          step.material.emissiveIntensity = 0.85 + 0.35 * Math.sin(this.time * 2 + step.userData.t * 9);
         }
       }
     }
@@ -406,7 +447,7 @@ export class Weaver {
     }
     const geo = new THREE.BufferGeometry().setFromPoints(pts);
     const mat = new THREE.LineBasicMaterial({
-      color: PALETTE.gold, transparent: true, opacity: 0.85,
+      color: PALETTE.gold, transparent: true, opacity: 0.6,
       blending: THREE.AdditiveBlending,
     });
     br.threads = new THREE.Line(geo, mat);
@@ -417,7 +458,7 @@ export class Weaver {
       const glint = new THREE.Mesh(
         new THREE.OctahedronGeometry(0.16, 0),
         new THREE.MeshStandardMaterial({
-          color: PALETTE.gold, emissive: PALETTE.gold, emissiveIntensity: 3,
+          color: PALETTE.gold, emissive: PALETTE.gold, emissiveIntensity: 1.7,
         })
       );
       glint.position.copy(p).add(new THREE.Vector3(0, 0.25, 0));
@@ -466,15 +507,18 @@ export class Weaver {
     this.skyBeamMat.opacity = p * 0.5;
     this.skyBeam.scale.set(0.6 + p * 1.6, 0.4 + p * 1.2, 0.6 + p * 1.6);
 
-    // beam still visible, aimed upward with a lean toward the player's gaze
-    const beamDir = this.beamDirection(player, { x: 0, y: Math.max(0.5, input.aim.y + 0.5) }, _bd);
-    this.beam.visible = true;
-    this.beam.position.copy(lanternPos);
-    this.beam.quaternion.setFromUnitVectors(_zAxis, beamDir);
-    const len = 10 + p * 40;
-    this.beam.scale.set(0.5 + p, 0.5 + p, len);
-    this.beamMat.uniforms.uTime.value = this.time;
-    this.beamMat.uniforms.uStrength.value = 0.4 + p;
+    // the angled lantern beam yields to the rising sky beam as the weave completes
+    const beamFade = Math.max(0, 1 - p * 1.9); // angled beam fully gone by ~53%
+    this.beam.visible = beamFade > 0.02;
+    if (this.beam.visible) {
+      const beamDir = this.beamDirection(player, { x: 0, y: Math.max(0.5, input.aim.y + 0.5) }, _bd);
+      this.beam.position.copy(lanternPos);
+      this.beam.quaternion.setFromUnitVectors(_zAxis, beamDir);
+      const len = 10 + p * 40;
+      this.beam.scale.set(0.5 + p, 0.5 + p, len);
+      this.beamMat.uniforms.uTime.value = this.time;
+      this.beamMat.uniforms.uStrength.value = (0.4 + p) * beamFade;
+    }
 
     events.weaving = input.weave > 0.2;
     this.tension = p;
@@ -486,7 +530,7 @@ export class Weaver {
     // idle shimmer on locked bridges
     for (const br of this.world.bridges) {
       if (br.locked && br.threads) {
-        br.threads.material.opacity = 0.55 + 0.3 * Math.sin(now * 1.6 + br.a.x);
+        br.threads.material.opacity = 0.38 + 0.2 * Math.sin(now * 1.6 + br.a.x);
       }
     }
   }

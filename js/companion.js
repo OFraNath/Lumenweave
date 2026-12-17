@@ -12,7 +12,7 @@ export class Companion {
     this.body = new THREE.Mesh(
       new THREE.IcosahedronGeometry(0.09, 1),
       new THREE.MeshStandardMaterial({
-        color: 0xfff3d0, emissive: PALETTE.gold, emissiveIntensity: 3.2, roughness: 0.3,
+        color: 0xfff3d0, emissive: PALETTE.gold, emissiveIntensity: 2.3, roughness: 0.3,
       })
     );
     this.group.add(this.body);
@@ -28,7 +28,7 @@ export class Companion {
     this.wingR.position.x = 0.1;
     this.group.add(this.wingL, this.wingR);
 
-    this.light = new THREE.PointLight(PALETTE.gold, 1.1, 6, 1.8);
+    this.light = new THREE.PointLight(PALETTE.gold, 0.8, 6, 1.8);
     this.group.add(this.light);
 
     // glow trail
@@ -104,8 +104,8 @@ export class Companion {
     const flap = Math.sin(time * 24) * 0.9;
     this.wingL.rotation.y = flap;
     this.wingR.rotation.y = -flap;
-    this.body.material.emissiveIntensity = 2.6 + Math.sin(time * 6) * 0.7 + tension * 2;
-    this.light.intensity = 0.9 + tension * 1.6;
+    this.body.material.emissiveIntensity = 2.0 + Math.sin(time * 6) * 0.55 + tension * 1.5;
+    this.light.intensity = 0.7 + tension * 1.2;
 
     // trail
     const attr = this.trail.geometry.getAttribute('position');
