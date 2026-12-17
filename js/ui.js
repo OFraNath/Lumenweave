@@ -83,6 +83,8 @@ export class UI {
 
   showEnding() {
     this.el.ending.classList.remove('hidden');
+    // staggered reveal: glyph → title → line → button, each fading in turn
+    this.el.ending.classList.add('show');
   }
 
   hideEnding() { this.el.ending.classList.add('hidden'); }
@@ -95,6 +97,7 @@ export class UI {
         weave: '<span class="key">Hold RT</span> to weave bridge',
         pulse: '<span class="key">LB</span> steady wild light',
         finale: '<span class="key">Hold RT</span> raise the lantern to the sky',
+        lastSpan: 'the last thread climbs steep — use the steps as ladders for a truer angle',
         full: '[ Hold RT to weave bridge | L to walk ]',
         begin: 'press any button to begin',
       };
@@ -104,6 +107,7 @@ export class UI {
       weave: '<span class="key">Hold Space / Click</span> to weave bridge',
       pulse: '<span class="key">E</span> steady wild light',
       finale: '<span class="key">Hold Space</span> raise the lantern to the sky',
+      lastSpan: 'the last thread climbs steep — use the steps as ladders for a truer angle',
       full: '[ Hold Space to weave bridge | WASD to walk ]',
       begin: 'press any key to begin',
     };

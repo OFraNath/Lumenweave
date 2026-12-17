@@ -118,6 +118,7 @@ class Game {
     this.lockedCount++;
     this.sky.ignite(span.index);
     this.audio.chime(392 + span.index * 24, 0.24);
+    this.audio.setMusicLevel(this.lockedCount); // the score grows one voice per span
     this.postfx.flash(1.0);
     this.input.rumble(1, 0);
 
@@ -141,6 +142,14 @@ class Game {
         setTimeout(() => {
           if (this.state === 'play') this.ui.setPrompt(p.pulse, 9000);
         }, 3500);
+      }
+      // one span left — the last thread climbs steep; coach the angle
+      if (this.lockedCount === this.weaver.total - 1 && !this._lastSpanHinted) {
+        this._lastSpanHinted = true;
+        const p = UI.prompts(this.input.gamepadActive);
+        setTimeout(() => {
+          if (this.state === 'play') this.ui.setPrompt(p.lastSpan, 12000);
+        }, 4000);
       }
     }
   }
@@ -208,6 +217,8 @@ class Game {
     this.ui.hideHUD();
     this.sky.igniteAll();
     this.audio.finale();
+    this.audio.beginEndingMusic();   // full ensemble, then ritardando & resolve
+    this.ui.setStrength(100, this.weaver.total + 1); // the eighth star completes the crown
     this.postfx.flash(1.4);
     this.endingAt = this.time + 9;
   }
@@ -315,6 +326,11 @@ class Game {
     }
 
     // ---- ending ----
+    // keep the audio world (and the score's ritardando) alive in this state
+    this.audio.update(dt, {
+      weaving: false, tension: 0, speed: 0, grounded: true, onBridge: false,
+      distanceMoved: 0, progress: 1,
+    });
     this.sky.update(dt);
     this.world.update(dt, now, this.player.pos);
     this.companion.update(dt, now, this.player.pos, this.player.facing, false, 0.6);
