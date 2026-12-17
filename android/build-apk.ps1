@@ -29,10 +29,16 @@ Write-Host '== 1/6  aapt2 link =='
 if ($LASTEXITCODE -ne 0) { throw 'aapt2 link failed' }
 
 # ---- 2/6 compile the Activity ----
+# (deprecation notes are expected — the pre-30 immersive path is intentional;
+#  stderr must not trip ErrorActionPreference=Stop, so relax it around javac)
 Write-Host '== 2/6  javac =='
+$prevEap = $ErrorActionPreference
+$ErrorActionPreference = 'Continue'
 javac --release 8 -classpath $aj -d "$out\classes" `
-    "$here\src\com\lumenweave\game\MainActivity.java" 2>$null
-if ($LASTEXITCODE -ne 0) { throw 'javac failed' }
+    "$here\src\com\lumenweave\game\MainActivity.java" 2>&1 | Out-Null
+$javacCode = $LASTEXITCODE
+$ErrorActionPreference = $prevEap
+if ($javacCode -ne 0) { throw 'javac failed' }
 
 # ---- 3/6 dex ----
 Write-Host '== 3/6  d8 =='

@@ -67,3 +67,7 @@ lumenweave/
 ```
 
 Enjoy the climb. ✦
+
+## License
+
+Released under the [MIT License](LICENSE) — © 2026 Nathan.
